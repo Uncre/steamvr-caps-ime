@@ -73,19 +73,32 @@ function Assert-CapsImeStopped {
 function Get-CapsImeKeyboardFile([string]$SteamRoot) {
     if (!$SteamRoot) { $SteamRoot = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath }
     if (!$SteamRoot) { $SteamRoot = 'C:\Program Files (x86)\Steam' }
-    Join-Path $SteamRoot 'steamui\virtualkeyboard.js'
+    $ui = Join-Path $SteamRoot 'steamui'
+    $legacy = Join-Path $ui 'virtualkeyboard.js'
+    if (Test-Path -LiteralPath $legacy) { return $legacy }
+    $matchesFound = @(Get-ChildItem -LiteralPath $ui -Filter 'chunk~*.js' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Length -lt 2MB -and [IO.File]::ReadAllText($_.FullName).Contains('TypeKeyInternal(e){let{strKey:t') })
+    if ($matchesFound.Count -gt 1) { throw 'Ambiguous Steam keyboard modules.' }
+    if ($matchesFound.Count) { return $matchesFound[0].FullName }
+    return $legacy
 }
 
 function Get-CapsImeOriginalKeyboard([string]$KeyboardFile, [string[]]$DriverDirectories) {
     $utf8 = New-Object System.Text.UTF8Encoding($false, $true)
     $text = $utf8.GetString([IO.File]::ReadAllBytes($KeyboardFile))
     $anchor = 'const g=u.s_keyToggleData[t];if(g)'
+    $module = (Split-Path -Leaf $KeyboardFile) -like 'chunk~*.js'
+    if ($module) { $anchor = 'if(u)u===`CapsLock`' }
     foreach ($directory in $DriverDirectories) {
         if (!$directory) { continue }
         $adapter = Join-Path $directory 'caps-adapter.js'
+        if ($module) { $adapter = Join-Path $directory 'caps-module.js' }
         if (!(Test-Path -LiteralPath $adapter -PathType Leaf)) { continue }
         $patch = $utf8.GetString([IO.File]::ReadAllBytes($adapter)) + $anchor
-        if ($text.Contains($patch)) { $text = $text.Replace($patch, $anchor) }
+        if ($text.Contains($patch)) {
+            $text = $text.Replace($patch, $anchor)
+            if ($module) { $text = $text.Replace('capsImeStatus:t,Arrows:t.bShowArrowKeys','Arrows:t.bShowArrowKeys') }
+        }
     }
     if ($text.Contains('/* SteamVR Caps IME')) {
         throw 'Unrecognized Caps IME patch in the Steam keyboard. Restart Steam to restore its keyboard file, then retry.'
@@ -109,5 +122,5 @@ function Set-CapsImeUtf8File([string]$Path, [string]$Content) {
 $CapsImeFiles = @(
     'driver.vrdrivermanifest', 'caps-adapter.js', 'bin\win64\driver_capsime.dll',
     'bin\win64\CapsImeHost.exe', 'SetupCommon.ps1', 'Uninstall.bat', 'Uninstall.ps1',
-    'ReloadSteamUi.ps1', 'README.md', 'LICENSE', 'OpenVR-LICENSE.txt'
+    'caps-module.js', 'ReloadSteamUi.ps1', 'README.md', 'LICENSE', 'OpenVR-LICENSE.txt'
 )

@@ -22,9 +22,14 @@ try {
     $previous = Get-CapsImeRegisteredDirectory $registrationTool
     $keyboard = Get-CapsImeKeyboardFile $SteamRoot
     $original = Get-CapsImeOriginalKeyboard $keyboard @($previous, $destination, $PSScriptRoot)
-    if ([regex]::Matches($original, [regex]::Escape('const g=u.s_keyToggleData[t];if(g)')).Count -ne 1 -or
-        !$original.Contains('var Rt=p(90759)') -or !$original.Contains('TypeKeyInternal(e){let{strKey:t')) {
+    $required = @('const g=u.s_keyToggleData[t];if(g)', 'var Rt=p(90759)')
+    if ((Split-Path -Leaf $keyboard) -like 'chunk~*.js') {
+        $required = @('u=X.s_keyToggleData[t];if(u)u===`CapsLock`','Arrows:t.bShowArrowKeys','function Fn(e){let t=We()', 'function Z(e)', 'function vn(e)', 'function Cn(e)')
+    }
+    foreach ($pattern in $required + 'TypeKeyInternal(e){let{strKey:t') {
+        if ([regex]::Matches($original, [regex]::Escape($pattern)).Count -ne 1) {
         throw 'This Steam client build has an unsupported keyboard layout. Setup made no changes.'
+        }
     }
     Set-CapsImeUtf8File $keyboard $original
 

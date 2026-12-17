@@ -104,7 +104,10 @@ bool send_key(const DesktopInput& target, KeyAction action) {
         vk = LOBYTE(mapping);
         shift = (HIBYTE(mapping) & 1) != 0;
     }
-    const UINT scan = MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC_EX, target.layout);
+    UINT scan = MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC_EX, target.layout);
+    // Navigation keys share their low byte with the numeric keypad.
+    if (scan && ((vk >= VK_LEFT && vk <= VK_DOWN) || vk == VK_DELETE))
+        scan = 0xe000 | LOBYTE(scan);
     return tap(target, scan, shift && !held(VK_SHIFT) ? 0x2a : 0);
 }
 }

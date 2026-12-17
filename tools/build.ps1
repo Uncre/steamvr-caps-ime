@@ -17,4 +17,14 @@ foreach ($file in @('Install.bat','Uninstall.bat','Install.ps1','Uninstall.ps1',
 Copy-Item -LiteralPath (Join-Path $taskRoot 'README.md'),(Join-Path $taskRoot 'LICENSE') -Destination $destination
 Copy-Item -LiteralPath (Join-Path $taskRoot 'third_party\openvr\LICENSE') -Destination (Join-Path $destination 'OpenVR-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $taskRoot 'adapter\caps-adapter.js') -Destination $destination
+$adapter = [IO.File]::ReadAllText((Join-Path $destination 'caps-adapter.js'))
+# Bind the ES module keyboard's local names to the original adapter contract.
+$moduleAdapter = @'
+/* SteamVR Caps IME module */
+{
+    const Rt = {qL: {VRKeyboardStatus: this.props.capsImeStatus || {}}};
+    const V = Z, Se = Cn, ve = vn;
+    const c = e.strShifted, a = e.strEmojiIndex, s = e.strKeyHandler, f = e.strDeadKeyNext;
+'@
+[IO.File]::WriteAllText((Join-Path $destination 'caps-module.js'), $moduleAdapter + "`n" + $adapter + "`n}", [Text.UTF8Encoding]::new($false))
 Write-Output "Built $destination"
