@@ -28,11 +28,15 @@ SteamVR標準のデスクトップ用キーボードは英語入力向けです�
 2. 入力欄を選び、デスクトップ用キーボードを開きます。
 3. CapsでMicrosoft IMEの「あ」（ひらがな）と「A」（半角英数）を切り替えます。「あ」の状態でローマ字を入力し、Spaceで変換します。Tabや矢印キーで候補を選び、Enterで確定します。
 
-インストールや更新の直後に反映されない場合は、SteamVRの起動中に次を実行します。Steamの画面が一時的に閉じるため、入力途中の内容は先に保存してください。
+Capsが大文字ロックのままの場合は、SteamVRを起動したままWindows PowerShellで次を実行し、キーボードを開き直してください。Steamの画面が一時的に閉じるため、入力途中の内容は先に保存してください。
 
 ```powershell
 & "$env:LOCALAPPDATA\SteamVRCapsIME\capsime\ReloadSteamUi.ps1"
 ```
+
+## 既知の問題
+
+Shiftで左右キーを上下キーに切り替えると、IMEにもShiftを押したまま上下キーを押した操作が伝わることがあります。変換候補をうまく選べない場合は、Tabをお試しください。
 
 ## アンインストール
 
@@ -42,7 +46,7 @@ SteamVRを終了し、エクスプローラーで `%LOCALAPPDATA%\SteamVRCapsIME
 
 ## 仕組み
 
-OpenVRドライバーはSteamVRの起動時にSteamの `steamui/virtualkeyboard.js` に処理を追加し、正常終了時にその処理を取り除きます。
+OpenVRドライバーはSteamVRの起動時にSteamの `steamui` フォルダからキーボードのJavaScriptファイルを探し、入力処理を追加します。正常終了時に追加した処理を取り除きます。
 
 デスクトップ用キーボードから操作を受け取るため、ドライバーは `127.0.0.1:27391` で待ち受けます。ドライバーが入力先のアプリにWindowsのキー入力を送ると、Microsoft IMEがローマ字入力や変換を処理します。
 
