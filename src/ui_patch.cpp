@@ -43,6 +43,7 @@ bool exactly_once(const std::string& text,const std::string& needle) {
     return p!=std::string::npos && text.find(needle,p+needle.size())==std::string::npos;
 }
 }
+#include "dashboard.h"
 bool install_ui_patch(const std::wstring& dll_path,std::string& status) {
     wchar_t steam[32768]{};DWORD bytes=sizeof(steam);
     if(RegGetValueW(HKEY_CURRENT_USER,L"Software\\Valve\\Steam",L"SteamPath",RRF_RT_REG_SZ,

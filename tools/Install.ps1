@@ -35,6 +35,7 @@ try {
         throw 'This Steam client build has an unsupported keyboard layout. Setup made no changes.'
         }
     }
+    Restore-CapsImeDashboard $registrationTool
     Set-CapsImeUtf8File $keyboard $original
 
     $rollback = Join-Path ([IO.Path]::GetTempPath()) "SteamVRCapsIME-$([guid]::NewGuid().ToString('N'))"

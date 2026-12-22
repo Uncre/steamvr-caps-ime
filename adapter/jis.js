@@ -90,12 +90,13 @@
                 const led = !desktop ? code===58 && menuCaps : state.leds & ({58:1,69:2,70:4}[code]||0);
                 const accent = code===28 || code===57 || [328,331,333,336].includes(code);
                 const compact = label.length>4 || (w===1 && label.length>=4);
+                const fontSize = code===112 ? 8 : code===123 || code===121 ? 9 : compact ? 10 : label.length>1 ? 12 : 16;
                 const style = {
                     position:"absolute", boxSizing:"border-box",
                     left:(x*100/24)+"%", top:(y*100/6.5)+"%",
                     width:"calc("+w*100/24+"% - 3px)", height:"calc("+h*100/6.5+"% - 3px)",
-                    padding:0, margin:0, border:0, borderRadius:"4px", whiteSpace:"pre-line",
-                    font:"600 "+(compact?10:label.length>1?12:17)+"px/1.1 'Segoe UI','Yu Gothic UI',sans-serif",
+                    padding:0, margin:0, border:0, borderRadius:"4px", whiteSpace:"pre", overflow:"hidden",
+                    font:"600 "+fontSize+"px/1.1 'Segoe UI','Yu Gothic UI',sans-serif",
                     color:lock||once?"#101b28":"#e1f6ff",
                     background:lock?"#ffa547":once?"#69e1ff":led?"#157451":tab?"#14749a":accent?"#12516a":bit?"#354c61":"#263a50",
                     touchAction:"none", userSelect:"none"
@@ -144,8 +145,8 @@
             row(3.5,0,[["Caps",58,1.75],...letters("ASDFGHJKL",30),[";\n+",39],[":\n*",40],["]\n}",43]]);
             row(4.5,0,[["Shift",42,2.25,1,4],...letters("ZXCVBNM",44),[",\n<",51],[".\n>",52],
                 ["/\n?",53],["\\\n_",115],["Shift",54,1.75,1,4]]);
-            row(5.5,0,[["Ctrl",29,1.5,1,1],["Win",347,1.25,1,8],["Alt",56,1.25,1,2],["無変換",123],
-                ["Space",57,3.75],["変換",121],["カタカナ\nひらがな\nローマ字",112,1.25],["☺","emoji",1.25],
+            row(5.5,0,[["Ctrl",29,1.5,1,1],["Win",347,1.25,1,8],["Alt",56,1.25,1,2],["無変換",123,1.125],
+                ["Space",57,3.625],["変換",121],["カタカナ\nひらがな\nローマ字",112,1.25],["☺","emoji",1.25],
                 ["Menu",349,1.25],["Ctrl",285,1.5,1,1]]);
             row(1.5,15.5,[["Ins",338],["Home",327],["PgUp",329]]);
             row(2.5,15.5,[["Del",339],["End",335],["PgDn",337]]);

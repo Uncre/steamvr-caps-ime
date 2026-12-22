@@ -148,12 +148,20 @@ DWORD WINAPI bridge_thread(void*) {
     if(!startup_error) {
         patched=capsime::install_ui_patch(path,patch_status);log(patch_status.c_str());
         if(!patched) startup_error=ERROR_INVALID_DATA;
+        else {
+            wchar_t serverPath[32768]{};
+            GetModuleFileNameW(nullptr,serverPath,32768);
+            patch_status.clear();
+            capsime::install_dashboard(serverPath,path,patch_status);
+            if(!patch_status.empty()) log(patch_status.c_str());
+        }
     }
     log(startup_error ? "error: local bridge startup failed" : "started: loopback bridge on 127.0.0.1:27391");
     SetEvent(ready_event);
     if(!startup_error) serve(server);
     if(server!=INVALID_SOCKET) closesocket(server);
     WSACleanup();
+    if(!capsime::remove_dashboard()) log("dashboard restore failed; run setup after VR exits");
     if(patched) {capsime::remove_ui_patch(patch_status);log(patch_status.c_str());}
     log("stopped");
     if(log_file) {std::fclose(log_file);log_file=nullptr;}

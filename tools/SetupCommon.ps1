@@ -123,6 +123,23 @@ function Set-CapsImeUtf8File([string]$Path, [string]$Content) {
     }
 }
 
+function Restore-CapsImeDashboard([string]$RegistrationTool) {
+    $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $RegistrationTool))
+    $folder = Join-Path $root 'resources\webinterface\dashboard'
+    if (!(Test-Path -LiteralPath $folder)) { return }
+    $middle = ';return o.createElement(a.dLy,{translation:m},o.createElement(a.dLy,{scale:'
+    $injected = ',capsImeWide=/^(system\.desktop(\.\d+)?|valve\.steam\.gamepadui\.(main|mainmenu|bar|barpopup|frame\.menu))$/.test(d.SW.m_sKeyboardOverlayKey||"");if(capsImeWide){m.y-=.10;p.y-=.24}' + $middle + 'capsImeWide?{y:u*1.15,x:u*1.30}:'
+    foreach ($file in Get-ChildItem -LiteralPath $folder -Filter 'chunk~*.js' -File) {
+        if ($file.Length -gt 4MB) { continue }
+        $text = [IO.File]::ReadAllText($file.FullName)
+        if (!$text.Contains('capsImeWide')) { continue }
+        if ([regex]::Matches($text,[regex]::Escape($injected)).Count -ne 1) {
+            throw 'Unrecognized SteamVR keyboard geometry. Dashboard file left unchanged.'
+        }
+        Set-CapsImeUtf8File $file.FullName ($text.Replace($injected,$middle))
+    }
+}
+
 # Keep diagnostic logs, backups and unrelated files out of install payloads and rollback.
 $CapsImeFiles = @(
     'driver.vrdrivermanifest', 'caps-adapter.js', 'bin\win64\driver_capsime.dll',

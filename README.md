@@ -57,7 +57,7 @@ SteamVRを終了し、エクスプローラーで `%LOCALAPPDATA%\SteamVRCapsIME
 
 ## 仕組み
 
-OpenVRドライバーはSteamVRの起動時にSteamの `steamui` フォルダからキーボードのJavaScriptファイルを探し、入力処理を追加します。正常終了時に追加した処理を取り除きます。
+OpenVRドライバーはSteamVRの起動時にSteamの `steamui` フォルダからキーボードのJavaScriptファイルを探し、入力処理を追加します。対応するSteamVRではダッシュボードのJavaScriptも1ファイル変更し、キーボードの幅を30%、高さを15%広げて移動バーを下げます。変更前にバックアップを取り、正常終了時に元に戻します。
 
 デスクトップ用キーボードから操作を受け取るため、ドライバーは `127.0.0.1:27391` で待ち受けます。補助プロセス `CapsImeInput.exe` が入力先にWindowsのキー操作を送ると、Microsoft IMEがローマ字入力や変換を処理します。
 

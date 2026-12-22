@@ -15,6 +15,7 @@ try {
         throw "Caps IME is registered at a different location: $registered"
     }
 
+    Restore-CapsImeDashboard $registrationTool
     $keyboard = Get-CapsImeKeyboardFile $SteamRoot
     if (Test-Path -LiteralPath $keyboard -PathType Leaf) {
         $original = Get-CapsImeOriginalKeyboard $keyboard @($destination)
