@@ -127,12 +127,16 @@ function Restore-CapsImeDashboard([string]$RegistrationTool) {
     $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $RegistrationTool))
     $folder = Join-Path $root 'resources\webinterface\dashboard'
     if (!(Test-Path -LiteralPath $folder)) { return }
+    $handle = '__CAPS_IME_HANDLE__'
     $middle = ';return o.createElement(a.dLy,{translation:m},o.createElement(a.dLy,{scale:'
     $injected = ',capsImeWide=/^(system\.desktop(\.\d+)?|valve\.steam\.gamepadui\.(main|mainmenu|bar|barpopup|frame\.menu))$/.test(d.SW.m_sKeyboardOverlayKey||"");if(capsImeWide){m.y-=.10;p.y-=.24}' + $middle + 'capsImeWide?{y:u*1.15,x:u*1.30}:'
     foreach ($file in Get-ChildItem -LiteralPath $folder -Filter 'chunk~*.js' -File) {
         if ($file.Length -gt 4MB) { continue }
         $text = [IO.File]::ReadAllText($file.FullName)
         if (!$text.Contains('capsImeWide')) { continue }
+        if ($text.Contains($handle) -and $text.Contains($handle + $middle)) {
+            $text = $text.Replace($handle + $middle,$middle)
+        }
         if ([regex]::Matches($text,[regex]::Escape($injected)).Count -ne 1) {
             throw 'Unrecognized SteamVR keyboard geometry. Dashboard file left unchanged.'
         }

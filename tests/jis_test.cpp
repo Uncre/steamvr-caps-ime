@@ -29,6 +29,14 @@ int main() {
     m.tick(4600);assert(m.once==2);
     std::string prefix="POST /jis/0123456789abcdef0123456789abcdef/";
     std::string headers=" HTTP/1.1\r\nHost: 127.0.0.1:27391\r\nOrigin: https://steamloopback.host\r\nX-SteamVR-Caps-IME: 4\r\n\r\n";
+    const std::string dashboard=" HTTP/1.1\r\nHost: 127.0.0.1:27391\r\nOrigin: http://127.0.0.1:27062\r\nX-SteamVR-Caps-IME: 4\r\n\r\n";
+    assert(capsime::classify_request("GET /pad"+dashboard)==capsime::Request::reject);
+    std::string socket="GET /pad HTTP/1.1\r\nHost: localhost:27391\r\nOrigin: http://127.0.0.1:27062\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    assert(capsime::classify_request(socket)==capsime::Request::pad);
+    socket.replace(socket.find("27062"),5,"27061");
+    assert(capsime::classify_request(socket)==capsime::Request::reject);
+    assert(capsime::classify_request("GET /pad"+headers)==capsime::Request::reject);
+    assert(capsime::classify_request(prefix+"2/down/29"+dashboard)==capsime::Request::reject);
     Message msg{};
     for(auto s:{"1/open/0","2/down/29","3/tap/328","4/up/29","5/close/0"})
         assert(capsime::classify_request(prefix+s+headers,nullptr,&msg)==capsime::Request::jis_key);

@@ -30,6 +30,14 @@ $beforeRegistry = $env:VR_PATHREG_OVERRIDE
 try {
     $env:LOCALAPPDATA = Join-Path $testRoot ('Local Data ' + [char]0x672C)
     $env:VR_PATHREG_OVERRIDE = Join-Path $testRoot 'openvrpaths.vrpath'
+    # Keep dashboard recovery isolated even when the actual dashboard is patched.
+    $runtime = Join-Path $testRoot 'Mock SteamVR'
+    $bin = Join-Path $runtime 'bin\win64'
+    New-Item -ItemType Directory -Path $bin -Force | Out-Null
+    foreach ($name in @('vrpathreg.exe','openvr_api.dll')) {
+        Copy-Item -LiteralPath (Join-Path $SteamVrRoot "bin\win64\$name") -Destination $bin
+    }
+    $SteamVrRoot = $runtime
     $steam = Join-Path $testRoot 'Test Steam'
     $keyboard = Get-CapsImeKeyboardFile $steam
     $legacy = Join-Path $testRoot 'old extracted driver'

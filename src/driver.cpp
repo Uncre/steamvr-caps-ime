@@ -9,6 +9,7 @@
 #include "http_policy.h"
 #include "ui_patch.h"
 #include "bridge.h"
+#include "pad_socket.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #include "../third_party/openvr/openvr_driver.h"
@@ -67,13 +68,19 @@ void respond(SOCKET client,const char* status,const char* body,bool cors) {
 void serve(SOCKET server) {
     jis::Bridge bridge;
     int mask=-99;
+    ULONGLONG expanded_until=0;
+    jis::PadSocket pad;
     while(WaitForSingleObject(stop_event,0)==WAIT_TIMEOUT) {
         bridge.check();
+        pad.update(GetTickCount64()<expanded_until);
         fd_set readable;FD_ZERO(&readable);FD_SET(server,&readable);
+        if(pad.client!=INVALID_SOCKET) FD_SET(pad.client,&readable);
         timeval timeout{0,100000};
         const int ready=select(0,&readable,nullptr,nullptr,&timeout);
         if(ready==SOCKET_ERROR) break;
         if(!ready) continue;
+        if(pad.client!=INVALID_SOCKET && FD_ISSET(pad.client,&readable)) pad.close();
+        if(!FD_ISSET(server,&readable)) continue;
         SOCKET client=accept(server,nullptr,nullptr);if(client==INVALID_SOCKET) continue;
         DWORD limit=500;setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&limit),sizeof(limit));
         setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<const char*>(&limit),sizeof(limit));
@@ -84,8 +91,12 @@ void serve(SOCKET server) {
         }
         capsime::KeyAction action;
         jis::Message msg{};
-        const auto command = capsime::classify_request(request, &action, &msg);
+        std::string nonce;
+        const auto command = capsime::classify_request(request, &action, &msg, &nonce);
         switch(command) {
+            case capsime::Request::pad:
+                if(pad.open(client,nonce)) {log("dashboard handle connected");continue;}
+                break;
             case capsime::Request::health: respond(client,"200 OK","{\"ready\":true,\"uiProtocol\":4}",false);break;
             case capsime::Request::jis_key: {
                 if(msg.op==jis::Op::open && !bridge.process) {
@@ -98,6 +109,8 @@ void serve(SOCKET server) {
                 if(!bridge.call(msg,reply) || !reply.ok) {
                     respond(client,"409 Conflict","{}",true);break;
                 }
+                if(msg.op==jis::Op::sync || msg.op==jis::Op::open || msg.op==jis::Op::close)
+                    expanded_until=msg.code?GetTickCount64()+2200:0;
                 char body[128]{};
                 if(mask!=reply.mask || msg.op==jis::Op::open) {
                     mask=reply.mask;

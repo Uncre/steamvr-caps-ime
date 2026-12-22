@@ -6,7 +6,7 @@ $destination = $Destination
 $bin = Join-Path $destination 'bin\win64'
 New-Item -ItemType Directory -Path $bin -Force | Out-Null
 $common = @('-std=c++17','-O2','-Wall','-Wextra','-Werror','-Wno-cast-function-type','-static','-static-libgcc','-static-libstdc++')
-& $Compiler @common '-shared' (Join-Path $taskRoot 'src\driver.cpp') (Join-Path $taskRoot 'src\desktop_input.cpp') (Join-Path $taskRoot 'src\ui_patch.cpp') '-o' (Join-Path $bin 'driver_capsime.dll') '-luser32' '-ladvapi32' '-lws2_32'
+& $Compiler @common '-shared' (Join-Path $taskRoot 'src\driver.cpp') (Join-Path $taskRoot 'src\desktop_input.cpp') (Join-Path $taskRoot 'src\ui_patch.cpp') '-o' (Join-Path $bin 'driver_capsime.dll') '-luser32' '-ladvapi32' '-lws2_32' '-lcrypt32'
 if ($LASTEXITCODE -ne 0) { throw 'DLL build failed' }
 & $Compiler @common '-municode' (Join-Path $taskRoot 'src\host.cpp') '-o' (Join-Path $bin 'CapsImeHost.exe') '-luser32'
 if ($LASTEXITCODE -ne 0) { throw 'Host build failed' }
@@ -16,6 +16,12 @@ Copy-Item -LiteralPath (Join-Path $taskRoot 'driver\driver.vrdrivermanifest') -D
 foreach ($file in @('Install.bat','Uninstall.bat','Install.ps1','Uninstall.ps1','ReloadSteamUi.ps1','SetupCommon.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $destination
 }
+# Keep crash recovery identical to the dashboard code baked into the driver.
+$header = [IO.File]::ReadAllText((Join-Path $taskRoot 'src\dashboard.h'))
+$handle = [regex]::Match($header,'layout_handle\[\]=R"JS\((.+)\)JS";').Groups[1].Value
+if (!$handle -or $handle.Contains("'")) { throw 'Invalid dashboard recovery text' }
+$setup = Join-Path $destination 'SetupCommon.ps1'
+[IO.File]::WriteAllText($setup,[IO.File]::ReadAllText($setup).Replace('__CAPS_IME_HANDLE__',$handle),[Text.UTF8Encoding]::new($false))
 Copy-Item -LiteralPath (Join-Path $taskRoot 'README.md'),(Join-Path $taskRoot 'LICENSE') -Destination $destination
 Copy-Item -LiteralPath (Join-Path $taskRoot 'third_party\openvr\LICENSE') -Destination (Join-Path $destination 'OpenVR-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $taskRoot 'adapter\caps-adapter.js') -Destination $destination

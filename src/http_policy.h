@@ -6,8 +6,8 @@
 #include "input_action.h"
 #include "jis.h"
 namespace capsime {
-enum class Request { reject, health, preflight, toggle, cached_toggle, key, jis_key };
-inline Request classify_request(const std::string& request, KeyAction* action = nullptr, jis::Message* message = nullptr) {
+enum class Request { reject, health, preflight, toggle, cached_toggle, key, jis_key, pad };
+inline Request classify_request(const std::string& request, KeyAction* action = nullptr, jis::Message* message = nullptr, std::string* nonce = nullptr) {
     const auto end=request.find("\r\n\r\n");
     if(end==std::string::npos || end>8192) return Request::reject;
     const auto first=request.find("\r\n");
@@ -25,6 +25,15 @@ inline Request classify_request(const std::string& request, KeyAction* action = 
         value=a==std::string::npos ? "" : value.substr(a,value.find_last_not_of(" \t")-a+1);
         if(!headers.emplace(name,value).second) return Request::reject;
         start=next+2;
+    }
+    if(line=="GET /pad HTTP/1.1" && headers["host"]=="localhost:27391" &&
+       headers["origin"]=="http://127.0.0.1:27062" && headers["upgrade"]=="websocket" &&
+       headers["sec-websocket-version"]=="13" && !headers.count("transfer-encoding") && !headers.count("content-length")) {
+        const auto& value=headers["sec-websocket-key"];
+        if(value.size()!=24 || value.substr(22)!="==" ||
+           value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")!=22) return Request::reject;
+        if(nonce) *nonce=value;
+        return Request::pad;
     }
     if(headers["host"]!="127.0.0.1:27391" || headers.count("transfer-encoding") ||
        (headers.count("content-length") && headers["content-length"]!="0")) return Request::reject;

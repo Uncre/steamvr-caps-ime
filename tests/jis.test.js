@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const source = '"use strict";\n' + fs.readFileSync("adapter/jis.js","utf8");
 const render = new Function("K","Y",source);
 const keyboard = { props:{capsImeStatus:{bIsOpen:true,sOverlayKey:"system.desktop.1"}},
-    BIsVR:()=>true,state:{layoutState:0},setState(p){Object.assign(this.state,p)} };
+    WithEmojiStore(fn){this.emojiReady=true;fn()}, BIsVR:()=>true,state:{layoutState:0},setState(p){Object.assign(this.state,p)} };
 const messages=[];
 const hooks = {useRef:()=>({current:(...args)=>messages.push(args)}),
     useState:x=>[x,()=>{}],useEffect:()=>{}};
@@ -24,6 +24,7 @@ for(const key of open.slice(0,-1)) {
 const codes=messages.filter(([action])=>["tap","down"].includes(action)).map(m=>m[1]);
 assert.equal(codes.length,new Set(codes).size);
 for (const n of [29,285,328,331,333,336,284,347,41,58,121,123,112,115,125]) assert(codes.includes(n));
+assert.equal(keyboard.emojiReady,true);
 assert.equal(keyboard.state.layoutState,2);
 assert.equal(view(),undefined);
 keyboard.state.layoutState=0;

@@ -95,12 +95,16 @@
                     position:"absolute", boxSizing:"border-box",
                     left:(x*100/24)+"%", top:(y*100/6.5)+"%",
                     width:"calc("+w*100/24+"% - 3px)", height:"calc("+h*100/6.5+"% - 3px)",
-                    padding:0, margin:0, border:0, borderRadius:"4px", whiteSpace:"pre", overflow:"hidden",
+                    padding:0, margin:0, border:0, borderRadius:"4px", whiteSpace:"pre", overflow:"hidden", wordBreak:"keep-all", textIndent:0, letterSpacing:0,
                     font:"600 "+fontSize+"px/1.1 'Segoe UI','Yu Gothic UI',sans-serif",
                     color:lock||once?"#101b28":"#e1f6ff",
                     background:lock?"#ffa547":once?"#69e1ff":led?"#157451":tab?"#14749a":accent?"#12516a":bit?"#354c61":"#263a50",
                     touchAction:"none", userSelect:"none"
                 };
+                if(code===123 || code===112 || code===121) {
+                    style.fontSize=fontSize+"px";
+                    style.lineHeight="1.12";
+                }
                 if(code===28) style.clipPath="polygon(0 0,100% 0,100% 100%,17% 100%,17% 50%,0 50%)";
                 const down = e => {
                     e.stopPropagation();
@@ -111,7 +115,7 @@
                         setPad(!pad);
                         bridge.current?.("sync", +!pad);
                     } else if (code === "emoji") {
-                        this.setState({layoutState:2,curEmojiCategoryIndex:0});
+                        this.WithEmojiStore(() => this.setState({layoutState:2,curEmojiCategoryIndex:0}));
                     } else {
                         if (!desktop) { steamKey(label,code); return; }
                         e.currentTarget.setPointerCapture?.(e.pointerId);
