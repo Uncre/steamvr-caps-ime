@@ -129,7 +129,7 @@ function Restore-CapsImeDashboard([string]$RegistrationTool) {
     if (!(Test-Path -LiteralPath $folder)) { return }
     $handle = '__CAPS_IME_HANDLE__'
     $middle = ';return o.createElement(a.dLy,{translation:m},o.createElement(a.dLy,{scale:'
-    $injected = ',capsImeWide=/^(system\.desktop(\.\d+)?|valve\.steam\.gamepadui\.(main|mainmenu|bar|barpopup|frame\.menu))$/.test(d.SW.m_sKeyboardOverlayKey||"");if(capsImeWide){m.y-=.10;p.y-=.24}' + $middle + 'capsImeWide?{y:u*1.15,x:u*1.30}:'
+    $injected = ',capsImeWide=/^(system\.desktop(\.\d+)?|valve\.steam\.gamepadui\.(main|mainmenu|bar|barpopup|frame\.menu)(\.\d+)?|steam\.overlay\.\d+|co\.raphii\.oyasumivr:MainDashboard)$/.test(d.SW.m_sKeyboardOverlayKey||"");if(capsImeWide){m.y-=.10;p.y-=.24}' + $middle + 'capsImeWide?{y:u*1.15,x:u*1.30}:'
     foreach ($file in Get-ChildItem -LiteralPath $folder -Filter 'chunk~*.js' -File) {
         if ($file.Length -gt 4MB) { continue }
         $text = [IO.File]::ReadAllText($file.FullName)

@@ -3,7 +3,7 @@ namespace {
 constexpr char layout_pattern[]="i=d.SW.isVRGamepadUI,s=!!d.SW.m_sKeyboardOverlayKey,l=!!(d.SW.m_nKeyboardFlags&a.QRg.Minimal),u=i?2:1.5,m=i?{y:-.33,z:.15}:{y:-.25,z:.15},p=i?l?{y:-.66,z:.01}:{y:-.76,z:.01}:l?{y:-.77,z:.05}:{y:-.91,z:.05}";
 constexpr char layout_mid[]=";return o.createElement(a.dLy,{translation:m},o.createElement(a.dLy,{scale:";
 constexpr char layout_end[]="{y:u,x:u}},o.createElement(a.HWh,{mountedId:";
-constexpr char layout_setup[]=R"JS(,capsImeWide=/^(system\.desktop(\.\d+)?|valve\.steam\.gamepadui\.(main|mainmenu|bar|barpopup|frame\.menu))$/.test(d.SW.m_sKeyboardOverlayKey||"");if(capsImeWide){m.y-=.10;p.y-=.24})JS";
+constexpr char layout_setup[]=R"JS(,capsImeWide=/^(system\.desktop(\.\d+)?|valve\.steam\.gamepadui\.(main|mainmenu|bar|barpopup|frame\.menu)(\.\d+)?|steam\.overlay\.\d+|co\.raphii\.oyasumivr:MainDashboard)$/.test(d.SW.m_sKeyboardOverlayKey||"");if(capsImeWide){m.y-=.10;p.y-=.24})JS";
 // The dashboard origin can read one boolean. It cannot post keys.
 constexpr char layout_handle[]=R"JS(;const[capsPad,capsSetPad]=o.useState(false);o.useEffect(()=>{if(!capsImeWide)return;let live=true,timer,ws;const connect=()=>{ws=new WebSocket("ws://localhost:27391/pad");ws.onmessage=e=>{if(live)capsSetPad(e.data==="1")};ws.onclose=()=>{if(live){capsSetPad(false);timer=setTimeout(connect,1000)}}};connect();return()=>{live=false;clearTimeout(timer);ws.close()}},[capsImeWide]);if(capsImeWide)p.x=capsPad?0:-u*1.30*0.09375)JS";
 constexpr char layout_scale[]="capsImeWide?{y:u*1.15,x:u*1.30}:";

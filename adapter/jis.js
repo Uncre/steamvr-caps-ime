@@ -5,6 +5,8 @@
     const overlay = status?.sOverlayKey || "";
     const desktop = !!status?.bIsOpen && /^system\.desktop(?:\.\d+)?$/.test(overlay);
     const menu = /^valve\.steam\.gamepadui\.(?:main|mainmenu|bar|barpopup|frame\.menu)(?:\.|$)/.test(overlay)
+        || /^(?:steam\.overlay\.\d+|co\.raphii\.oyasumivr:MainDashboard)$/.test(overlay)
+        || (!overlay && [1009850,2538150].includes(status?.unAppID))
         || (!overlay && !status?.unAppID) || status?.bDispatchEventsToSteamVR === false;
     // A hidden VR keyboard stays mounted between dashboard tabs. Keep the JIS
     // surface mounted but never leave the desktop input session active.
@@ -15,16 +17,18 @@
             const [state, update] = K.useState({});
             const bridge = K.useRef(null);
             const [menuCaps, setMenuCaps] = K.useState(false);
-            const [menuShift, setMenuShift] = K.useState(0);
-            const lastShift = K.useRef(0);
-            const steamKey = (label,code) => {
-                // Steam text fields use the original virtual keyboard manager.
-                // Never inject menu input into the foreground Windows app.
-                if (code===58) { setMenuCaps(!menuCaps); return; }
-                if (code===42 || code===54) {
-                    const now = performance.now();
-                    setMenuShift(menuShift===1 && now-lastShift.current<=400 ? 2 : menuShift ? 0 : 1);
-                    lastShift.current = now;
+            const steamKey = (label,code,snapshot) => {
+                // Let Steam route the character to the overlay, never to the
+                // foreground Windows window. Modifier state comes from the helper.
+                const current = this.props.capsImeStatus;
+                if (!current?.bIsOpen || (current.sOverlayKey || "") !== overlay) return;
+                const menuShift = !!((snapshot.once | snapshot.lock) & 4);
+                const num = !!(snapshot.leds & 2) !== menuShift;
+                const navigation = {71:"Home",72:"ArrowUp",73:"PageUp",75:"ArrowLeft",76:null,
+                    77:"ArrowRight",79:"End",80:"ArrowDown",81:"PageDown",82:"Insert",83:"Delete"};
+                if (!num && Object.hasOwn(navigation,code)) {
+                    const name = navigation[code];
+                    if (name) this.TypeKeyInternal({strKey:name,strShifted:true});
                     return;
                 }
                 const names = {1:"Escape",14:"Backspace",15:"Tab",28:"Enter",57:" ",284:"Enter",
@@ -36,58 +40,85 @@
                 if (/^[A-Z]$/.test(text) && menuCaps===!!menuShift) text=text.toLowerCase();
                 if (code===125 && !menuShift) text="\\";
                 this.TypeKeyInternal({strKey:text,strShifted:true});
-                if (menuShift===1) setMenuShift(0);
             };
             K.useEffect(() => {
                 if (!open) return;
-                setMenuShift(0);
-                let active = true, seq = 0, queue = Promise.resolve();
-                let session, failed = false;
-                const begin = () => {
-                    seq = 0;
-                    session = crypto.randomUUID().replaceAll("-", "");
-                    failed = false;
-                    send("open", +!!this.capsPad);
-                };
-                const send = (op, code = 0) => {
-                    if (failed) return;
-                    const id = session;
-                    const path = [id, ++seq, op, code].join("/");
-                    queue = queue.then(async () => {
-                        if (id !== session || failed) return;
-                        const response = await fetch("http://127.0.0.1:27391/jis/" + path, {
-                            method:"POST", headers:{"X-SteamVR-Caps-IME":"4"},
-                            signal:AbortSignal.timeout(1200)
+                // Steam can unmount the keyboard briefly while changing tabs.
+                // Share one ordered stream until the keyboard actually closes.
+                const owner = window;
+                const connect = () => {
+                    let active=true, seq=0, queue=Promise.resolve(), session, failed=false;
+                    const stream = {listeners:new Set(), state:{}, pad:!!this.capsPad};
+                    const publish = data => {
+                        stream.state = data;
+                        for (const listener of stream.listeners) listener(data);
+                    };
+                    const send = (op,code=0,deliver) => {
+                        if (failed || !active) return;
+                        if (op==="sync") stream.pad=!!code;
+                        const id=session;
+                        const path=[id,++seq,op,code].join("/");
+                        queue=queue.then(async () => {
+                            if (id!==session || failed) return;
+                            const response=await fetch("http://127.0.0.1:27391/jis/"+path,{
+                                method:"POST",headers:{"X-SteamVR-Caps-IME":"4"},
+                                signal:AbortSignal.timeout(1200)
+                            });
+                            if (!response.ok) throw Error(response.status);
+                            const data=await response.json();
+                            if (active) {
+                                deliver?.(stream.state);
+                                publish(data);
+                            }
+                        }).catch(() => {
+                            if (active && id===session) {
+                                failed=true;
+                                publish({error:true});
+                            }
                         });
-                        if (!response.ok) throw Error(response.status);
-                        const data = await response.json();
-                        if (active) update(data);
-                    }).catch(() => {
-                        if (active && id === session) {
-                            failed = true;
-                            update({error:true});
-                        }
-                    });
+                    };
+                    const begin=()=>{
+                        seq=0;
+                        session=crypto.randomUUID().replaceAll("-","");
+                        failed=false;
+                        send("open",+stream.pad);
+                    };
+                    stream.send=send;
+                    begin();
+                    const timer=setInterval(()=>failed?begin():send("sync",+stream.pad),250);
+                    stream.close=()=>{
+                        if (!active) return;
+                        clearInterval(timer);
+                        clearTimeout(stream.pending);
+                        window.removeEventListener("pagehide",stream.close);
+                        send("close");
+                        active=false;
+                        if(owner.capsImeStream===stream) delete owner.capsImeStream;
+                    };
+                    window.addEventListener("pagehide",stream.close);
+                    return stream;
                 };
-                bridge.current = send;
-                begin();
-                const timer = setInterval(() => failed ? begin() : send("sync", +!!this.capsPad), 250);
-                const close = () => {
-                    if (!active) return;
-                    active = false;
-                    clearInterval(timer);
-                    bridge.current = null;
-                    send("close");
+                const stream=owner.capsImeStream ??= connect();
+                clearTimeout(stream.pending);
+                stream.listeners.add(update);
+                bridge.current=stream.send;
+                setPad(this.capsPad=stream.pad);
+                update(stream.state);
+                return ()=>{
+                    bridge.current=null;
+                    stream.listeners.delete(update);
+                    if (!stream.listeners.size) {
+                        if (this.state.layoutState!==0) stream.close();
+                        else stream.pending=setTimeout(stream.close,300);
+                    }
                 };
-                window.addEventListener("pagehide", close);
-                return () => { window.removeEventListener("pagehide", close); close(); };
-            }, [open,desktop,overlay]);
+            }, [open]);
             const keys = [];
             const key = (x,y,w,h,label,code,bit=0) => {
-                const lock = desktop ? state.lock & bit : bit===4 && menuShift===2;
-                const once = desktop ? state.once & bit : bit===4 && menuShift===1;
+                const lock = state.lock & bit;
+                const once = state.once & bit;
                 const tab = code === "pad";
-                const led = !desktop ? code===58 && menuCaps : state.leds & ({58:1,69:2,70:4}[code]||0);
+                const led = !desktop && code===58 ? menuCaps : state.leds & ({58:1,69:2,70:4}[code]||0);
                 const accent = code===28 || code===57 || [328,331,333,336].includes(code);
                 const compact = label.length>4 || (w===1 && label.length>=4);
                 const fontSize = code===112 ? 8 : code===123 || code===121 ? 9 : compact ? 10 : label.length>1 ? 12 : 16;
@@ -117,15 +148,19 @@
                     } else if (code === "emoji") {
                         this.WithEmojiStore(() => this.setState({layoutState:2,curEmojiCategoryIndex:0}));
                     } else {
-                        if (!desktop) { steamKey(label,code); return; }
+                        if (!desktop && !bit && code!==69 && code!==70) {
+                            if (code===58) setMenuCaps(!menuCaps);
+                            else bridge.current?.("consume",0,snapshot=>steamKey(label,code,snapshot));
+                            return;
+                        }
                         e.currentTarget.setPointerCapture?.(e.pointerId);
                         bridge.current?.(bit?"down":"tap",code);
                     }
                 };
                 keys.push(Y.jsx("button",{type:"button",style,children:(lock?"🔒":"")+label,
                     onPointerDown:down,
-                    onPointerUp:()=>desktop && bit && bridge.current?.("up",code),
-                    onPointerCancel:()=>desktop && bit && bridge.current?.("cancel",code),
+                    onPointerUp:()=>bit && bridge.current?.("up",code),
+                    onPointerCancel:()=>bit && bridge.current?.("cancel",code),
                     onPointerEnter:e=>e.currentTarget.style.filter="brightness(1.65)",
                     onPointerLeave:e=>e.currentTarget.style.filter=""
                 },x+"-"+y));
@@ -142,8 +177,11 @@
             row(0,0,[["Esc",1]]);
             for(let i=0;i<12;i++) key(1.6+i+Math.floor(i/4)*.65,0,1,1,"F"+(i+1),i<10?59+i:77+i);
             row(0,15.5,[["PrtSc",311],["ScrLk",70],["Pause",325]]);
-            row(1.5,0,[["半角/\n全角",41],...Array.from("1234567890",(c,i)=>
-                [i===9?c:c+"\n"+"!\"#$%&'()"[i],2+i]),["-\n=",12],["^\n~",13],["¥\n|",125],["BS",14]]);
+            key(0,1.5,1,1,"半角/\n全角",41);
+            const numberRow = [...Array.from("1234567890",(c,i)=>
+                [i===9?c:c+"\n"+"!\"#$%&'()"[i],2+i]),["-\n=",12],["^\n~",13],["¥\n|",125]];
+            row(1.5,1,numberRow.map(([label,code])=>[label,code,12/13]));
+            key(13,1.5,2,1,"BS",14);
             row(2.5,0,[["Tab",15,1.5],...letters("QWERTYUIOP",16),["@\n\x60",26],["[\n{",27]]);
             key(13.5,2.5,1.5,2,"Enter",28);
             row(3.5,0,[["Caps",58,1.75],...letters("ASDFGHJKL",30),[";\n+",39],[":\n*",40],["]\n}",43]]);

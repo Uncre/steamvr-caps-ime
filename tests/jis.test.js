@@ -11,6 +11,17 @@ const jsx = (type,props)=>typeof type==="function"?type(props):props;
 const view = ()=>render.call(keyboard,hooks,{jsx});
 const click = button=>button.onPointerDown({button:0,stopPropagation(){},preventDefault(){},currentTarget:{}});
 const closed=view().children;
+const width=k=>parseFloat(k.style.width.slice(5))*24/100;
+const bs=closed.find(k=>k.children==="BS");
+assert.equal(width(bs),2);
+assert.equal(parseFloat(bs.style.left)*24/100,13);
+const half=closed.findIndex(k=>k.children.startsWith("半角"));
+assert.equal(width(closed[half]),1);
+for(const k of closed.slice(half+1,half+14)) assert(Math.abs(width(k)-12/13)<1e-8);
+for(const overlay of ["steam.overlay.1009850","co.raphii.oyasumivr:MainDashboard","system.desktop.2"]) {
+    keyboard.props.capsImeStatus.sOverlayKey=overlay;
+    assert.equal(view().children.length,closed.length);
+}
 click(closed.at(-1));
 const open=view().children;
 assert.deepEqual(open.slice(0,closed.length-1).map(x=>x.style),closed.slice(0,-1).map(x=>x.style));
@@ -38,9 +49,25 @@ keyboard.TypeKeyInternal=e=>steam.push(e.strKey);
 const count=messages.length;
 const menu=view().children;
 click(menu.find(k=>k.children==="A"));
-click(menu.find(k=>k.children==="Ctrl"));
-assert.deepEqual(steam,["a"]);
-assert.equal(messages.length,count);
+assert.equal(messages[count][0],"consume");
+messages[count][2]({once:4});
+assert.deepEqual(steam,["A"]);
+for (const [label,code] of [["Ctrl",29],["Win",347],["Alt",56],["Shift",42]]) {
+    const key=menu.find(k=>k.children===label);
+    click(key);
+    key.onPointerUp();
+    assert.deepEqual(messages.slice(-2),[["down",code],["up",code]]);
+}
+click(menu.find(k=>k.children==="Num"));
+assert.deepEqual(messages.at(-1),["tap",69]);
+for(const overlay of ["co.raphii.oyasumivr:MainDashboard","steam.overlay.1009850"]) {
+    keyboard.props.capsImeStatus.sOverlayKey=overlay;
+    const app=view().children;
+    click(app.find(k=>k.children==="A"));
+    assert.equal(messages.at(-1)[0],"consume");
+    messages.at(-1)[2]({once:0,lock:0});
+}
+assert.deepEqual(steam,["A","a","a"]);
 keyboard.props.bVRFloatingKeyboard=true;
 keyboard.props.capsImeStatus.bIsOpen=false;
 assert.equal(view().children.length,open.length);
@@ -53,17 +80,19 @@ async function checkSession() {
         source);
     keyboard.props.capsImeStatus.sOverlayKey="system.desktop";
     delete keyboard.CapsJis;
-    const ui=mount.call(keyboard,{
+    const host={addEventListener(){},removeEventListener(){}};
+    const rerender=()=>mount.call(keyboard,{
         useRef:x=>x===null?ref:{current:x},
         useState:x=>[x,v=>{state=v}],
         useEffect:fn=>{cleanup=fn()}
-    },{jsx},{addEventListener(){},removeEventListener(){}},fn=>{heartbeat=fn},()=>{},
+    },{jsx},host,fn=>{heartbeat=fn},()=>{},
     async (url,options)=>{
         assert.equal(options.headers["X-SteamVR-Caps-IME"],"4");
         assert.equal(options.method,"POST");
         paths.push(url.split("/jis/")[1].split("/"));
         return {ok:paths.length!==2,json:async()=>({once:0,lock:0})};
     });
+    const ui=rerender();
     finish=()=>new Promise(resolve=>setImmediate(resolve));
     await finish();
     click(ui.children.find(k=>k.children==="Ctrl"));
@@ -73,10 +102,16 @@ async function checkSession() {
     heartbeat();
     await finish();
     cleanup();
-    await finish();
+    keyboard.props.capsImeStatus.sOverlayKey="valve.steam.gamepadui.main";
+    rerender();
+    await new Promise(resolve=>setTimeout(resolve,340));
+    assert.equal(paths.length,3);
+    cleanup();
+    await new Promise(resolve=>setTimeout(resolve,340));
     assert.deepEqual(paths.map(x=>x.slice(1,3)),[["1","open"],["2","down"],["1","open"],["2","close"]]);
     assert.notEqual(paths[0][0],paths[2][0]);
     assert.equal(ref.current,null);
+    assert.equal(host.capsImeStream,undefined);
     console.log("PASS: reconnect without replaying queued input");
 }
 checkSession().catch(error=>{console.error(error);process.exitCode=1});

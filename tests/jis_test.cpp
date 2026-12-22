@@ -38,9 +38,9 @@ int main() {
     assert(capsime::classify_request("GET /pad"+headers)==capsime::Request::reject);
     assert(capsime::classify_request(prefix+"2/down/29"+dashboard)==capsime::Request::reject);
     Message msg{};
-    for(auto s:{"1/open/0","2/down/29","3/tap/328","4/up/29","5/close/0"})
+    for(auto s:{"1/open/0","2/down/29","3/tap/328","4/up/29","5/close/0","6/consume/0"})
         assert(capsime::classify_request(prefix+s+headers,nullptr,&msg)==capsime::Request::jis_key);
-    for(auto s:{"2/open/0","3/down/30","4/tap/29","5/tap/500","6/up/-1","7/sync/2","8/close/0x"})
+    for(auto s:{"2/open/0","3/down/30","4/tap/29","5/tap/500","6/up/-1","7/sync/2","8/close/0x","9/consume/30"})
         assert(capsime::classify_request(prefix+s+headers)==capsime::Request::reject);
     std::cout<<"PASS: JIS protocol and modifier transitions\n";
 }

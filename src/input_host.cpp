@@ -74,8 +74,8 @@ void reset() {
 bool dispatch(const Message& m,Time now) {
     if(m.op==Op::close) {reset();return true;}
     if(m.op==Op::open || m.op==Op::sync) {setMask(!m.code);return true;}
-    if(m.op==Op::tap) {
-        bool ok=capsime::send_jis(capsime::focused_input(),m.code,owned);
+    if(m.op==Op::tap || m.op==Op::consume) {
+        bool ok=m.op==Op::consume || capsime::send_jis(capsime::focused_input(),m.code,owned);
         mods.clear(mods.once);mouse=0;
         return apply() && ok;
     }

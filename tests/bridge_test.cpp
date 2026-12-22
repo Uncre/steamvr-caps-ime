@@ -17,6 +17,8 @@ int wmain(int argc,wchar_t** argv) {
     assert(b.call(m,r) && r.ok && !r.owned);
     m.seq++;m.op=jis::Op::sync;
     assert(b.call(m,r) && r.ok);
+    m.seq++;m.op=jis::Op::consume;
+    assert(b.call(m,r) && r.ok && !r.owned);
     assert(b.call(m,r) && !r.ok);
     m.seq++;assert(b.call(m,r) && !r.ok);
     m.id[0]='a';m.seq=1;m.op=jis::Op::open;

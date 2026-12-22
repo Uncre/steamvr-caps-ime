@@ -2,7 +2,7 @@
 #include <charconv>
 #include <string_view>
 namespace jis {
-enum class Op { open, sync, close, down, up, cancel, tap };
+enum class Op { open, sync, close, down, up, cancel, tap, consume };
 struct Message { char id[32]{}; unsigned seq{}, code{}; Op op{}; };
 struct Reply { unsigned once{}, lock{}, owned{}, leds{}; int mask{}; bool ok{}; };
 inline int bit(unsigned c) {
@@ -34,6 +34,7 @@ inline bool parse(std::string_view p, Message& m) {
     if(name=="open") {m.op=Op::open;return m.seq==1 && m.code<=1;}
     if(name=="sync") {m.op=Op::sync;return m.code<=1;}
     if(name=="close") {m.op=Op::close;return !m.code;}
+    if(name=="consume") {m.op=Op::consume;return !m.code;}
     if(name=="tap") {m.op=Op::tap;return allowed(m.code);}
     if(name=="down") m.op=Op::down;
     else if(name=="up") m.op=Op::up;
