@@ -26,11 +26,16 @@ try {
     if ((Split-Path -Leaf $keyboard) -like 'chunk~*.js') {
         $required = @('u=X.s_keyToggleData[t];if(u)u===`CapsLock`','Arrows:t.bShowArrowKeys','function Fn(e){let t=We()', 'function Z(e)', 'function vn(e)', 'function Cn(e)')
     }
+    if ((Split-Path -Leaf $keyboard) -like 'chunk~*.js' -and
+        [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'caps-module.js')).Contains('Desktop JIS protocol 4')) {
+        $required += 'render(){switch(this.state.layoutState){case 2:case 3:return this.RenderSteamItemsAndEmojiKeyboard()'
+    }
     foreach ($pattern in $required + 'TypeKeyInternal(e){let{strKey:t') {
         if ([regex]::Matches($original, [regex]::Escape($pattern)).Count -ne 1) {
         throw 'This Steam client build has an unsupported keyboard layout. Setup made no changes.'
         }
     }
+    Restore-CapsImeDashboard $registrationTool
     Set-CapsImeUtf8File $keyboard $original
 
     $rollback = Join-Path ([IO.Path]::GetTempPath()) "SteamVRCapsIME-$([guid]::NewGuid().ToString('N'))"

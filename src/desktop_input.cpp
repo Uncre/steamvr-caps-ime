@@ -83,6 +83,49 @@ bool toggle_ime(const DesktopInput& target) {
     return false;
 }
 
+bool send_jis(const DesktopInput& target,unsigned code,unsigned owned) {
+    if(!target.layout) return false;
+    if(code==41) return toggle_ime(target);
+    if(code==325 || code==311 || code==69) {
+        INPUT pair[2]{};
+        for(auto& k:pair) {
+            k.type=INPUT_KEYBOARD;
+            k.ki.wVk=code==325?VK_PAUSE:code==311?VK_SNAPSHOT:VK_NUMLOCK;
+            if(code!=325) k.ki.dwFlags=KEYEVENTF_EXTENDEDKEY;
+        }
+        pair[1].ki.dwFlags|=KEYEVENTF_KEYUP;
+        return submit(target,pair,2);
+    }
+    const bool shortcut=(owned&11) || held(VK_CONTROL) || held(VK_MENU) || held(VK_LWIN) || held(VK_RWIN);
+    const bool shift=(owned&4) || held(VK_SHIFT);
+    const UINT jis=MapVirtualKeyExW(0x29,MAPVK_VSC_TO_VK_EX,target.layout);
+    const bool jp=jis==0xf3 || jis==0xf4 || jis==VK_KANJI;
+    if(!shortcut && code==58 && jp) return tap(target,58,shift?0:42);
+    if(!shortcut && !jp) {
+        // JIS physical positions whose US labels differ. Preserve IME processing.
+        constexpr struct { unsigned scan; char normal, shifted; } symbols[]={
+            {3,'2','"'},{7,'6','&'},{8,'7','\''},{9,'8','('},{10,'9',')'},
+            {11,'0','0'},{12,'-','='},{13,'^','~'},{125,'\\','|'},
+            {26,'@','\x60'},{27,'[','{'},{39,';','+'},{40,':','*'},{43,']','}'},{115,'\\','_'}
+        };
+        for(const auto& sym:symbols) if(code==sym.scan) {
+            const char ch=shift?sym.shifted:sym.normal;
+            auto mapped=VkKeyScanExW(ch,target.layout);
+            if(mapped==-1 || (HIBYTE(mapped)&~1)) return send_key(target,{Key::ascii,ch,false});
+            const UINT scan=MapVirtualKeyExW(LOBYTE(mapped),MAPVK_VK_TO_VSC_EX,target.layout);
+            if(!scan) return false;
+            const bool wanted=HIBYTE(mapped)&1;
+            if(shift==wanted) return tap(target,scan);
+            if(wanted) return tap(target,scan,42);
+            if(!(owned&4) || held(VK_RSHIFT)) return tap(target,scan);
+            INPUT batch[]={physical_scan(42,true),physical_scan(scan,false),
+                physical_scan(scan,true),physical_scan(42,false)};
+            return submit(target,batch,4);
+        }
+    }
+    return tap(target,code>255?0xe000|LOBYTE(code):code);
+}
+
 bool send_key(const DesktopInput& target, KeyAction action) {
     if (!target.layout) return false;
     UINT vk = virtual_key(action.key);

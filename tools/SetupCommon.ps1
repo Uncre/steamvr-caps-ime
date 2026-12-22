@@ -65,7 +65,7 @@ function Invoke-CapsImeRegistration([string]$RegistrationTool, [string]$Command,
 }
 
 function Assert-CapsImeStopped {
-    if (Get-Process -Name vrserver,CapsImeHost -ErrorAction SilentlyContinue) {
+    if (Get-Process -Name vrserver,CapsImeHost,CapsImeInput -ErrorAction SilentlyContinue) {
         throw 'Exit SteamVR and close the Caps IME diagnostic host before running setup.'
     }
 }
@@ -94,7 +94,12 @@ function Get-CapsImeOriginalKeyboard([string]$KeyboardFile, [string[]]$DriverDir
         $adapter = Join-Path $directory 'caps-adapter.js'
         if ($module) { $adapter = Join-Path $directory 'caps-module.js' }
         if (!(Test-Path -LiteralPath $adapter -PathType Leaf)) { continue }
-        $patch = $utf8.GetString([IO.File]::ReadAllBytes($adapter)) + $anchor
+        $patch = $utf8.GetString([IO.File]::ReadAllBytes($adapter))
+        if ($module) {
+            $anchor = 'if(u)u===`CapsLock`'
+            if ($patch.Contains('Desktop JIS protocol 4')) { $anchor = 'switch(this.state.layoutState){case 2:case 3:return this.RenderSteamItemsAndEmojiKeyboard()' }
+        }
+        $patch += $anchor
         if ($text.Contains($patch)) {
             $text = $text.Replace($patch, $anchor)
             if ($module) { $text = $text.Replace('capsImeStatus:t,Arrows:t.bShowArrowKeys','Arrows:t.bShowArrowKeys') }
@@ -118,9 +123,30 @@ function Set-CapsImeUtf8File([string]$Path, [string]$Content) {
     }
 }
 
+function Restore-CapsImeDashboard([string]$RegistrationTool) {
+    $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $RegistrationTool))
+    $folder = Join-Path $root 'resources\webinterface\dashboard'
+    if (!(Test-Path -LiteralPath $folder)) { return }
+    $handle = '__CAPS_IME_HANDLE__'
+    $middle = ';return o.createElement(a.dLy,{translation:m},o.createElement(a.dLy,{scale:'
+    $injected = ',capsImeWide=/^(system\.desktop(\.\d+)?|valve\.steam\.gamepadui\.(main|mainmenu|bar|barpopup|frame\.menu)(\.\d+)?|steam\.overlay\.\d+|co\.raphii\.oyasumivr:MainDashboard)$/.test(d.SW.m_sKeyboardOverlayKey||"");if(capsImeWide){m.y-=.10;p.y-=.24}' + $middle + 'capsImeWide?{y:u*1.15,x:u*1.30}:'
+    foreach ($file in Get-ChildItem -LiteralPath $folder -Filter 'chunk~*.js' -File) {
+        if ($file.Length -gt 4MB) { continue }
+        $text = [IO.File]::ReadAllText($file.FullName)
+        if (!$text.Contains('capsImeWide')) { continue }
+        if ($text.Contains($handle) -and $text.Contains($handle + $middle)) {
+            $text = $text.Replace($handle + $middle,$middle)
+        }
+        if ([regex]::Matches($text,[regex]::Escape($injected)).Count -ne 1) {
+            throw 'Unrecognized SteamVR keyboard geometry. Dashboard file left unchanged.'
+        }
+        Set-CapsImeUtf8File $file.FullName ($text.Replace($injected,$middle))
+    }
+}
+
 # Keep diagnostic logs, backups and unrelated files out of install payloads and rollback.
 $CapsImeFiles = @(
     'driver.vrdrivermanifest', 'caps-adapter.js', 'bin\win64\driver_capsime.dll',
-    'bin\win64\CapsImeHost.exe', 'SetupCommon.ps1', 'Uninstall.bat', 'Uninstall.ps1',
+    'bin\win64\CapsImeHost.exe', 'bin\win64\CapsImeInput.exe', 'SetupCommon.ps1', 'Uninstall.bat', 'Uninstall.ps1',
     'caps-module.js', 'ReloadSteamUi.ps1', 'README.md', 'LICENSE', 'OpenVR-LICENSE.txt'
 )

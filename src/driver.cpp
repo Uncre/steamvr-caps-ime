@@ -8,6 +8,8 @@
 #include "desktop_input.h"
 #include "http_policy.h"
 #include "ui_patch.h"
+#include "bridge.h"
+#include "pad_socket.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #include "../third_party/openvr/openvr_driver.h"
@@ -64,12 +66,21 @@ void respond(SOCKET client,const char* status,const char* body,bool cors) {
     send(client,response.data(),static_cast<int>(response.size()),0);
 }
 void serve(SOCKET server) {
+    jis::Bridge bridge;
+    int mask=-99;
+    ULONGLONG expanded_until=0;
+    jis::PadSocket pad;
     while(WaitForSingleObject(stop_event,0)==WAIT_TIMEOUT) {
+        bridge.check();
+        pad.update(GetTickCount64()<expanded_until);
         fd_set readable;FD_ZERO(&readable);FD_SET(server,&readable);
+        if(pad.client!=INVALID_SOCKET) FD_SET(pad.client,&readable);
         timeval timeout{0,100000};
         const int ready=select(0,&readable,nullptr,nullptr,&timeout);
         if(ready==SOCKET_ERROR) break;
         if(!ready) continue;
+        if(pad.client!=INVALID_SOCKET && FD_ISSET(pad.client,&readable)) pad.close();
+        if(!FD_ISSET(server,&readable)) continue;
         SOCKET client=accept(server,nullptr,nullptr);if(client==INVALID_SOCKET) continue;
         DWORD limit=500;setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&limit),sizeof(limit));
         setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<const char*>(&limit),sizeof(limit));
@@ -79,9 +90,36 @@ void serve(SOCKET server) {
             request.append(buffer,static_cast<size_t>(bytes));
         }
         capsime::KeyAction action;
-        const auto command = capsime::classify_request(request, &action);
+        jis::Message msg{};
+        std::string nonce;
+        const auto command = capsime::classify_request(request, &action, &msg, &nonce);
         switch(command) {
-            case capsime::Request::health: respond(client,"200 OK","{\"ready\":true,\"uiProtocol\":3}",false);break;
+            case capsime::Request::pad:
+                if(pad.open(client,nonce)) {log("dashboard handle connected");continue;}
+                break;
+            case capsime::Request::health: respond(client,"200 OK","{\"ready\":true,\"uiProtocol\":4}",false);break;
+            case capsime::Request::jis_key: {
+                if(msg.op==jis::Op::open && !bridge.process) {
+                    bridge.stop();
+                    wchar_t path[32768]{};
+                    GetModuleFileNameW(module_handle,path,32768);
+                    if(!bridge.start(path)) log("input helper failed to start");
+                }
+                jis::Reply reply{};
+                if(!bridge.call(msg,reply) || !reply.ok) {
+                    respond(client,"409 Conflict","{}",true);break;
+                }
+                if(msg.op==jis::Op::sync || msg.op==jis::Op::open || msg.op==jis::Op::close)
+                    expanded_until=msg.code?GetTickCount64()+2200:0;
+                char body[128]{};
+                if(mask!=reply.mask || msg.op==jis::Op::open) {
+                    mask=reply.mask;
+                    std::snprintf(body,sizeof(body),"JIS UI connected, overlay mask result=%d",mask);
+                    log(body);
+                }
+                std::snprintf(body,sizeof(body),"{\"once\":%u,\"lock\":%u,\"leds\":%u}",reply.once,reply.lock,reply.leds);
+                respond(client,"200 OK",body,true);break;
+            }
             case capsime::Request::preflight: respond(client,"204 No Content","",true);break;
             case capsime::Request::toggle:
             case capsime::Request::cached_toggle:
@@ -99,6 +137,7 @@ void serve(SOCKET server) {
         }
         closesocket(client);
     }
+    bridge.stop();
 }
 DWORD WINAPI bridge_thread(void*) {
     wchar_t path[32768]{};
@@ -122,12 +161,20 @@ DWORD WINAPI bridge_thread(void*) {
     if(!startup_error) {
         patched=capsime::install_ui_patch(path,patch_status);log(patch_status.c_str());
         if(!patched) startup_error=ERROR_INVALID_DATA;
+        else {
+            wchar_t serverPath[32768]{};
+            GetModuleFileNameW(nullptr,serverPath,32768);
+            patch_status.clear();
+            capsime::install_dashboard(serverPath,path,patch_status);
+            if(!patch_status.empty()) log(patch_status.c_str());
+        }
     }
     log(startup_error ? "error: local bridge startup failed" : "started: loopback bridge on 127.0.0.1:27391");
     SetEvent(ready_event);
     if(!startup_error) serve(server);
     if(server!=INVALID_SOCKET) closesocket(server);
     WSACleanup();
+    if(!capsime::remove_dashboard()) log("dashboard restore failed; run setup after VR exits");
     if(patched) {capsime::remove_ui_patch(patch_status);log(patch_status.c_str());}
     log("stopped");
     if(log_file) {std::fclose(log_file);log_file=nullptr;}

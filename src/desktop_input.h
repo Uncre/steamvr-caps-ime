@@ -10,6 +10,7 @@ struct DesktopInput {
 };
 
 DesktopInput focused_input();
+bool send_jis(const DesktopInput&, unsigned, unsigned);
 bool toggle_ime(const DesktopInput& target);
 bool send_key(const DesktopInput& target, KeyAction action);
 }

@@ -11,6 +11,7 @@ constexpr char legacy_anchor[]="const g=u.s_keyToggleData[t];if(g)";
 constexpr char module_anchor[]="if(u)u===`CapsLock`";
 constexpr char props[]="Arrows:t.bShowArrowKeys";
 constexpr char status_prop[]="capsImeStatus:t,";
+constexpr char jis_anchor[]="switch(this.state.layoutState){case 2:case 3:return this.RenderSteamItemsAndEmojiKeyboard()";
 std::string anchor;
 std::wstring target_path;
 std::string adapter;
@@ -42,6 +43,7 @@ bool exactly_once(const std::string& text,const std::string& needle) {
     return p!=std::string::npos && text.find(needle,p+needle.size())==std::string::npos;
 }
 }
+#include "dashboard.h"
 bool install_ui_patch(const std::wstring& dll_path,std::string& status) {
     wchar_t steam[32768]{};DWORD bytes=sizeof(steam);
     if(RegGetValueW(HKEY_CURRENT_USER,L"Software\\Valve\\Steam",L"SteamPath",RRF_RT_REG_SZ,
@@ -72,9 +74,13 @@ bool install_ui_patch(const std::wstring& dll_path,std::string& status) {
     if(!read_file(package+(module ? L"\\caps-module.js" : L"\\caps-adapter.js"),adapter) || adapter.find(marker)==std::string::npos || adapter.empty()) {
         status="UI error: missing or invalid caps-adapter.js";return false;
     }
+    if(module && adapter.find("Desktop JIS protocol 4")!=std::string::npos) anchor=jis_anchor;
     std::string text;
     if(!read_file(target_path,text)) {status="UI error: cannot read virtualkeyboard.js";return false;}
     if(exactly_once(text,adapter+anchor) && (!module || exactly_once(text,std::string(status_prop)+props))) {status="UI adapter already installed";return true;}
+    if (anchor==jis_anchor && !exactly_once(text,"render(){switch(this.state.layoutState){case 2:case 3:return this.RenderSteamItemsAndEmojiKeyboard()")) {
+        status="UI error: unsupported render method";return false;
+    }
     if (module) {
         for (const char* pattern : {props, "function Fn(e){let t=We()", "function Z(e)", "function vn(e)", "function Cn(e)", "u=X.s_keyToggleData[t];if(u)u===`CapsLock`"}) {
             if (!exactly_once(text,pattern) || text.find("capsImeStatus") != std::string::npos) {
@@ -102,7 +108,7 @@ bool remove_ui_patch(std::string& status) {
     if(text.find(marker)==std::string::npos) {status="UI adapter already absent";return true;}
     if(!exactly_once(text,adapter+anchor)) {status="UI restore error: adapter changed; file left unchanged";return false;}
     text.erase(text.find(adapter+anchor),adapter.size());
-    if (anchor == module_anchor) {
+    if (anchor != legacy_anchor) {
         const std::string injected = std::string(status_prop)+props;
         if (!exactly_once(text,injected)) {status="UI restore error: changed keyboard props";return false;}
         text.erase(text.find(injected),sizeof(status_prop)-1);
