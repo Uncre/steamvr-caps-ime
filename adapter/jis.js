@@ -43,12 +43,12 @@
                 setMenuShift(0);
                 let active = true, seq = 0, queue = Promise.resolve();
                 let session, failed = false;
-                function begin() {
+                const begin = () => {
                     seq = 0;
                     session = crypto.randomUUID().replaceAll("-", "");
                     failed = false;
                     send("open", +!!this.capsPad);
-                }
+                };
                 const send = (op, code = 0) => {
                     if (failed) return;
                     const id = session;

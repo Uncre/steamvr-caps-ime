@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const render = new Function("K","Y",fs.readFileSync("adapter/jis.js","utf8"));
+const source = '"use strict";\n' + fs.readFileSync("adapter/jis.js","utf8");
+const render = new Function("K","Y",source);
 const keyboard = { props:{capsImeStatus:{bIsOpen:true,sOverlayKey:"system.desktop.1"}},
     BIsVR:()=>true,state:{layoutState:0},setState(p){Object.assign(this.state,p)} };
 const messages=[];
@@ -48,7 +49,7 @@ async function checkSession() {
     const paths=[];
     const ref={};
     const mount=new Function("K","Y","window","setInterval","clearInterval","fetch",
-        fs.readFileSync("adapter/jis.js","utf8"));
+        source);
     keyboard.props.capsImeStatus.sOverlayKey="system.desktop";
     delete keyboard.CapsJis;
     const ui=mount.call(keyboard,{
