@@ -4,9 +4,10 @@
 #include <map>
 #include <string>
 #include "input_action.h"
+#include "jis.h"
 namespace capsime {
-enum class Request { reject, health, preflight, toggle, cached_toggle, key };
-inline Request classify_request(const std::string& request, KeyAction* action = nullptr) {
+enum class Request { reject, health, preflight, toggle, cached_toggle, key, jis_key };
+inline Request classify_request(const std::string& request, KeyAction* action = nullptr, jis::Message* message = nullptr) {
     const auto end=request.find("\r\n\r\n");
     if(end==std::string::npos || end>8192) return Request::reject;
     const auto first=request.find("\r\n");
@@ -36,6 +37,13 @@ inline Request classify_request(const std::string& request, KeyAction* action = 
     }
     const auto method = line.substr(0, path_start);
     const auto path = line.substr(path_start + 1, path_end - path_start - 1);
+    jis::Message data{};
+    if(jis::parse(path,data)) {
+        if(method=="OPTIONS" && headers["access-control-request-method"]=="POST") return Request::preflight;
+        if(method!="POST" || headers["x-steamvr-caps-ime"]!="4") return Request::reject;
+        if(message) *message=data;
+        return Request::jis_key;
+    }
     const auto key = path.compare(0, 5, "/key/") == 0 ? parse_key(std::string_view(path).substr(5)) : KeyAction{};
     if (path != "/toggle" && key.key == Key::none) return Request::reject;
     if (method == "OPTIONS" && headers["access-control-request-method"] == "POST") return Request::preflight;

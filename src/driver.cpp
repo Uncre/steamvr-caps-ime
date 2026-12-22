@@ -8,6 +8,7 @@
 #include "desktop_input.h"
 #include "http_policy.h"
 #include "ui_patch.h"
+#include "bridge.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #include "../third_party/openvr/openvr_driver.h"
@@ -64,7 +65,10 @@ void respond(SOCKET client,const char* status,const char* body,bool cors) {
     send(client,response.data(),static_cast<int>(response.size()),0);
 }
 void serve(SOCKET server) {
+    jis::Bridge bridge;
+    int mask=-99;
     while(WaitForSingleObject(stop_event,0)==WAIT_TIMEOUT) {
+        bridge.check();
         fd_set readable;FD_ZERO(&readable);FD_SET(server,&readable);
         timeval timeout{0,100000};
         const int ready=select(0,&readable,nullptr,nullptr,&timeout);
@@ -79,9 +83,30 @@ void serve(SOCKET server) {
             request.append(buffer,static_cast<size_t>(bytes));
         }
         capsime::KeyAction action;
-        const auto command = capsime::classify_request(request, &action);
+        jis::Message msg{};
+        const auto command = capsime::classify_request(request, &action, &msg);
         switch(command) {
-            case capsime::Request::health: respond(client,"200 OK","{\"ready\":true,\"uiProtocol\":3}",false);break;
+            case capsime::Request::health: respond(client,"200 OK","{\"ready\":true,\"uiProtocol\":4}",false);break;
+            case capsime::Request::jis_key: {
+                if(msg.op==jis::Op::open && !bridge.process) {
+                    bridge.stop();
+                    wchar_t path[32768]{};
+                    GetModuleFileNameW(module_handle,path,32768);
+                    if(!bridge.start(path)) log("input helper failed to start");
+                }
+                jis::Reply reply{};
+                if(!bridge.call(msg,reply) || !reply.ok) {
+                    respond(client,"409 Conflict","{}",true);break;
+                }
+                char body[128]{};
+                if(mask!=reply.mask || msg.op==jis::Op::open) {
+                    mask=reply.mask;
+                    std::snprintf(body,sizeof(body),"JIS UI connected, overlay mask result=%d",mask);
+                    log(body);
+                }
+                std::snprintf(body,sizeof(body),"{\"once\":%u,\"lock\":%u,\"leds\":%u}",reply.once,reply.lock,reply.leds);
+                respond(client,"200 OK",body,true);break;
+            }
             case capsime::Request::preflight: respond(client,"204 No Content","",true);break;
             case capsime::Request::toggle:
             case capsime::Request::cached_toggle:
@@ -99,6 +124,7 @@ void serve(SOCKET server) {
         }
         closesocket(client);
     }
+    bridge.stop();
 }
 DWORD WINAPI bridge_thread(void*) {
     wchar_t path[32768]{};
