@@ -113,12 +113,28 @@
                     }
                 };
             }, [open]);
+            // Keep legends separate from the JIS labels used for input.
+            const shifted = !!((state.once | state.lock) & 4);
+            const caps = desktop ? !!(state.leds & 1) : menuCaps;
+            const legend = (label,lock) => {
+                if (/^[A-Z]$/.test(label)) return caps !== shifted ? label : label.toLowerCase();
+                if (!/^.\n.$/.test(label)) return (lock ? "🔒" : "") + label;
+                const [plain,alternate] = label.split("\n");
+                const glyph = (text,primary) => Y.jsx("span",{
+                    style:{
+                        display:"block", pointerEvents:"none", lineHeight:"1.05",
+                        fontSize:primary?"16px":"11px", fontWeight:primary?600:500,
+                        color:primary?"#e1f6ff":"#a5b4c5"
+                    },children:text
+                },primary?"primary":"secondary");
+                return [glyph(shifted?alternate:plain,true),glyph(shifted?plain:alternate,false)];
+            };
             const keys = [];
             const key = (x,y,w,h,label,code,bit=0) => {
                 const lock = state.lock & bit;
                 const once = state.once & bit;
                 const tab = code === "pad";
-                const led = !desktop && code===58 ? menuCaps : state.leds & ({58:1,69:2,70:4}[code]||0);
+                const led = code===58 ? caps : state.leds & ({69:2,70:4}[code]||0);
                 const accent = code===28 || code===57 || [328,331,333,336].includes(code);
                 const compact = label.length>4 || (w===1 && label.length>=4);
                 const fontSize = code===112 ? 8 : code===123 || code===121 ? 9 : compact ? 10 : label.length>1 ? 12 : 16;
@@ -157,7 +173,7 @@
                         bridge.current?.(bit?"down":"tap",code);
                     }
                 };
-                keys.push(Y.jsx("button",{type:"button",style,children:(lock?"🔒":"")+label,
+                keys.push(Y.jsx("button",{type:"button",style,children:legend(label,lock),
                     onPointerDown:down,
                     onPointerUp:()=>bit && bridge.current?.("up",code),
                     onPointerCancel:()=>bit && bridge.current?.("cancel",code),

@@ -4,7 +4,7 @@ SteamVRの仮想キーボードを、日本語入力に使いやすいJIS配列�
 
 [最新版をダウンロード](https://github.com/Uncre/steamvr-caps-ime/releases/latest) · [インストールと更新](#インストールと更新) · [使い方](#使い方)
 
-**v0.1.xから更新する方へ**　v0.2.0のJIS配列では、IMEの「あ」と「A」を左上の**半角／全角**で切り替えます。Capsは大文字ロックです。
+**v0.1.xから更新する方へ**　v0.2.0以降のJIS配列では、IMEの「あ」と「A」を左上の**半角／全角**で切り替えます。Capsは大文字ロックです。
 
 ## なぜ作ったか
 
@@ -22,7 +22,7 @@ SteamVR標準のデスクトップ用キーボードは英語入力向けです�
 ## インストールと更新
 
 1. SteamとSteamVRを終了します。SteamVRをまだ起動したことがない場合は、一度起動してから終了します。
-2. [GitHub Releases](https://github.com/Uncre/steamvr-caps-ime/releases/latest) の「Assets」から `SteamVRCapsIME-v0.2.0-win64.zip` をダウンロードし、展開します。
+2. [GitHub Releases](https://github.com/Uncre/steamvr-caps-ime/releases/latest) の「Assets」から `SteamVRCapsIME-v0.2.1-win64.zip` をダウンロードし、展開します。
 3. 展開先の `Install.bat` をダブルクリックします。
 4. SteamとSteamVRを起動します。
 
@@ -37,6 +37,12 @@ SteamVR標準のデスクトップ用キーボードは英語入力向けです�
 3. Spaceで変換し、矢印キーで候補を選びます。予測候補を選ぶときはTabを使います。Enterで確定します。
 
 上下左右の矢印はShiftなしで押せます。Windowsが英語配列でも、通常入力はJISの刻印に合わせます。Ctrl・Alt・Winを使うショートカットはキーの位置を優先します。
+
+### キーの表示
+
+英字は通常、小文字で表示します。CapsかShiftのどちらかが有効なときは大文字で表示します。両方が有効なときは小文字に戻ります。
+
+数字や記号が2つ並ぶキーでは、入力される文字を上に大きく、もう一方を下に小さく薄いグレーで表示します。例えば「1」のキーは、Shiftを押すと「!」が大きくなります。
 
 ### 修飾キーとショートカット
 
